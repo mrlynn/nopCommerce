@@ -15,6 +15,7 @@ public partial record LogSearchModel : BaseSearchModel
     public LogSearchModel()
     {
         AvailableLogLevels = new List<SelectListItem>();
+        RateLimitEvents = new List<LogModel>();
     }
 
     #endregion
@@ -36,6 +37,11 @@ public partial record LogSearchModel : BaseSearchModel
     public int LogLevelId { get; set; }
 
     public IList<SelectListItem> AvailableLogLevels { get; set; }
+
+    /// <summary>
+    /// Gets or sets recent rate limit events for the admin error dashboard card
+    /// </summary>
+    public IList<LogModel> RateLimitEvents { get; set; }
 
     #endregion
 }

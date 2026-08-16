@@ -1,4 +1,5 @@
 ﻿using Nop.Core.Domain.Logging;
+using Nop.Core.Http;
 using Nop.Services.Customers;
 using Nop.Services.Helpers;
 using Nop.Services.Html;
@@ -62,6 +63,23 @@ public partial class LogModelFactory : ILogModelFactory
 
         //prepare available log levels
         await _baseAdminModelFactory.PrepareLogLevelsAsync(searchModel.AvailableLogLevels);
+
+        //prepare recent rate limit events for the admin error dashboard card
+        var rateLimitLogs = await _logger.GetAllLogsAsync(
+            message: NopRateLimitDefaults.LogMessagePrefix,
+            pageIndex: 0,
+            pageSize: NopRateLimitDefaults.AdminDashboardEventCount);
+
+        foreach (var logItem in rateLimitLogs)
+        {
+            searchModel.RateLimitEvents.Add(new LogModel
+            {
+                Id = logItem.Id,
+                LogLevel = await _localizationService.GetLocalizedEnumAsync(logItem.LogLevel),
+                ShortMessage = _htmlFormatter.FormatText(logItem.ShortMessage),
+                CreatedOn = await _dateTimeHelper.ConvertToUserTimeAsync(logItem.CreatedOnUtc, DateTimeKind.Utc)
+            });
+        }
 
         //prepare page parameters
         searchModel.SetGridPageSize();

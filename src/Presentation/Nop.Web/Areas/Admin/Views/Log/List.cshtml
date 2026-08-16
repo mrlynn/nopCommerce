@@ -41,6 +41,57 @@
                             </p>
                         </div>
                     </div>
+                    <div class="card card-warning card-outline">
+                        <div class="card-header">
+                            <div class="card-title">
+                                <i class="fas fa-gauge-high"></i>
+                                @T("Admin.System.Log.RateLimitEvents")
+                            </div>
+                            <div class="card-tools">
+                                <button type="button" id="filter-rate-limit-events" class="btn btn-sm btn-warning">
+                                    <i class="fas fa-magnifying-glass"></i>
+                                    @T("Admin.System.Log.RateLimitEvents.Filter")
+                                </button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            @if (Model.RateLimitEvents?.Any() == true)
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-hover table-bordered">
+                                        <thead>
+                                        <tr>
+                                            <th>@T("Admin.System.Log.Fields.LogLevel")</th>
+                                            <th>@T("Admin.System.Log.Fields.ShortMessage")</th>
+                                            <th>@T("Admin.System.Log.Fields.CreatedOn")</th>
+                                            <th>@T("Admin.Common.View")</th>
+                                        </tr>
+                                        </thead>
+                                        <tbody>
+                                        @foreach (var rateLimitEvent in Model.RateLimitEvents)
+                                        {
+                                            <tr>
+                                                <td>@rateLimitEvent.LogLevel</td>
+                                                <td>@Html.Raw(rateLimitEvent.ShortMessage)</td>
+                                                <td>@rateLimitEvent.CreatedOn</td>
+                                                <td>
+                                                    <a class="btn btn-default" asp-action="View" asp-route-id="@rateLimitEvent.Id">
+                                                        <i class="far fa-eye"></i>
+                                                        @T("Admin.Common.View")
+                                                    </a>
+                                                </td>
+                                            </tr>
+                                        }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="text-muted mb-0">@T("Admin.System.Log.RateLimitEvents.None")</p>
+                            }
+                        </div>
+                    </div>
                     <div class="card card-default card-search">
                         <div class="card-body">
                             <div class="row search-row @(!hideSearchBlock ? "opened" : "")" data-hideAttribute="@hideSearchBlockAttributeName">
@@ -155,6 +206,12 @@
 
                             <script>
                                 $(function() {
+                                    // filter the log grid to rate limit events
+                                    $("#filter-rate-limit-events").on("click", function () {
+                                        $("#@Html.IdFor(model => model.Message)").val('@Nop.Core.Http.NopRateLimitDefaults.LogMessagePrefix');
+                                        $("#search-log").trigger("click");
+                                    });
+
                                     //"delete selected" button
                                     $("#delete-selected-action-confirmation-submit-button").on("click", function () {
                                         var postData = {

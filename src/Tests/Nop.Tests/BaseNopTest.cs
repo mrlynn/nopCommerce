@@ -191,11 +191,15 @@ public partial class BaseNopTest
         services.AddTransient<INopFileProvider, NopFileProvider>();
         CommonHelper.DefaultFileProvider = new NopFileProvider(webHostEnvironment.Object);
 
+        // rate-limit retry handler used by WithProxy() and local store client
+        services.AddTransient<global::Nop.Services.Http.RateLimitRetryDelegatingHandler>();
+
         //default client
         services.AddHttpClient(NopHttpDefaults.DefaultHttpClient).WithProxy();
 
         //client to request current store
-        services.AddHttpClient<StoreHttpClient>();
+        services.AddHttpClient<StoreHttpClient>()
+            .AddHttpMessageHandler<global::Nop.Services.Http.RateLimitRetryDelegatingHandler>();
 
         //client to request nopCommerce official site
         services.AddHttpClient<NopHttpClient>().WithProxy();

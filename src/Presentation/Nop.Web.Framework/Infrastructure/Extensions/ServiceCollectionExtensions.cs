@@ -135,6 +135,35 @@ public static class ServiceCollectionExtensions
                         }));
 
                 options.RejectionStatusCode = commonConfig.RejectionStatusCode;
+
+                // log inbound rate-limit rejections and hint clients to back off
+                options.OnRejected = async (context, cancellationToken) =>
+                {
+                    var httpContext = context.HttpContext;
+                    httpContext.Response.StatusCode = commonConfig.RejectionStatusCode;
+                    httpContext.Response.Headers.RetryAfter = NopRateLimitDefaults.DefaultRetryAfterSeconds.ToString();
+
+                    try
+                    {
+                        var logger = httpContext.RequestServices.GetService<Nop.Services.Logging.ILogger>();
+                        if (logger is not null && logger.IsEnabled(Nop.Core.Domain.Logging.LogLevel.Warning))
+                        {
+                            var path = httpContext.Request.Path.Value ?? string.Empty;
+                            var method = httpContext.Request.Method;
+                            var partition = httpContext.User.Identity?.Name
+                                ?? httpContext.Request.Headers.Host.ToString();
+
+                            await logger.InsertLogAsync(
+                                Nop.Core.Domain.Logging.LogLevel.Warning,
+                                $"{NopRateLimitDefaults.LogMessagePrefix} inbound request rejected",
+                                $"Request {method} '{path}' was rejected by the rate limiter (partition '{partition}', status {commonConfig.RejectionStatusCode}).");
+                        }
+                    }
+                    catch
+                    {
+                        // never fail the rejection pipeline because logging failed
+                    }
+                };
             });
         }
 
@@ -441,11 +470,15 @@ public static class ServiceCollectionExtensions
     /// <param name="services">Collection of service descriptors</param>
     public static void AddNopHttpClients(this IServiceCollection services)
     {
+        // rate-limit retry handler used by WithProxy() and local store client
+        services.AddTransient<Nop.Services.Http.RateLimitRetryDelegatingHandler>();
+
         //default client
         services.AddHttpClient(NopHttpDefaults.DefaultHttpClient).WithProxy();
 
-        //client to request current store
-        services.AddHttpClient<StoreHttpClient>();
+        //client to request current store (no proxy, but still retry on 429)
+        services.AddHttpClient<StoreHttpClient>()
+            .AddHttpMessageHandler<Nop.Services.Http.RateLimitRetryDelegatingHandler>();
 
         //client to request nopCommerce official site
         services.AddHttpClient<NopHttpClient>().WithProxy();

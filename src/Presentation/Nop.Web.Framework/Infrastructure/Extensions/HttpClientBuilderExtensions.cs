@@ -1,6 +1,8 @@
 ﻿using System.Net;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Nop.Core.Domain.Security;
+using Nop.Services.Http;
 
 namespace Nop.Web.Framework.Infrastructure.Extensions;
 
@@ -10,11 +12,15 @@ namespace Nop.Web.Framework.Infrastructure.Extensions;
 public static class HttpClientBuilderExtensions
 {
     /// <summary>
-    /// Configure proxy connection for HTTP client (if enabled)
+    /// Configure proxy connection for HTTP client (if enabled) and attach rate-limit retry handling
     /// </summary>
     /// <param name="httpClientBuilder">A builder for configuring HttpClient</param>
     public static void WithProxy(this IHttpClientBuilder httpClientBuilder)
     {
+        // retry outbound HTTP 429 responses with exponential backoff (covers plugin + core API clients)
+        httpClientBuilder.Services.TryAddTransient<RateLimitRetryDelegatingHandler>();
+        httpClientBuilder.AddHttpMessageHandler<RateLimitRetryDelegatingHandler>();
+
         httpClientBuilder.ConfigurePrimaryHttpMessageHandler(provider =>
         {
             var handler = new HttpClientHandler();
