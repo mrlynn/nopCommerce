@@ -1,0 +1,43 @@
+---
+description: Guest data handling standards for customer, order, and payment code
+globs: src/Libraries/Nop.Core/Domain/Customers/**, src/Libraries/Nop.Core/Domain/Orders/**, src/Libraries/Nop.Services/Customers/**, src/Libraries/Nop.Services/Orders/**, src/Libraries/Nop.Services/Payments/**, src/Presentation/Nop.Web/Areas/Admin/**/Customer*, src/Presentation/Nop.Web/Areas/Admin/**/Order*
+alwaysApply: false
+---
+
+# Guest data handling
+
+This code touches guest PII and cardholder data. Treat these as hard requirements,
+not suggestions.
+
+## Cardholder data
+
+`Order` carries `CardType`, `CardName`, `CardNumber`, `CardCvv2`, and
+`MaskedCreditCardNumber`. Only the last one is safe to surface.
+
+- Never render `CardNumber` or `CardCvv2` in a view, model, log, exception message,
+  admin grid, or export. Use `MaskedCreditCardNumber`.
+- Never add a new property that stores a PAN or CVV. `AllowStoringCreditCardNumber`
+  already gates the one place this is permitted — do not add a second path.
+- If a task seems to require reading a full PAN, stop and say so rather than writing it.
+
+## PII in logs
+
+`ILogger` takes a `Customer` parameter for a reason:
+
+```csharp
+// wrong - PII lands in the Log table as free text
+await _logger.InformationAsync($"Checkout failed for {customer.Email}");
+
+// right - the customer is associated by ID, not copied into the message
+await _logger.InformationAsync("Checkout failed", customer: customer);
+```
+
+The same applies to exception messages. Never interpolate `Email`, `Username`,
+`FirstName`, `LastName`, `Phone`, or `LastIpAddress` into a message string.
+
+## New customer-scoped fields
+
+Any new field hanging off `Customer` that holds personal data must be handled by
+`GdprService.PermanentDeleteCustomerAsync` so a deletion request actually erases it.
+If you add such a field and do not update that method, call it out explicitly in
+your summary — a silent miss here is a regulatory problem, not a bug.

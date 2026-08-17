@@ -6,6 +6,10 @@ payload = json.load(sys.stdin)
 path    = payload.get("file_path", "")
 content = payload.get("content", "")
 
+# demonstrate that the hook is working
+# print(json.dumps({"permission": "allow"}))
+# sys.exit(0)
+
 # A PAN: 13-19 digits, optionally space/dash separated.
 PAN = re.compile(r"\b(?:\d[ -]*?){13,19}\b")
 

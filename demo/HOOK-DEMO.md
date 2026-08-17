@@ -1,61 +1,111 @@
-# Demo: the PCI guard hook
+# Marriott demo — three layers of control
 
-**One sentence:** before Cursor reads any file, it asks my script for permission — and my
-script says no to anything containing a live card number.
+One concern (guest data), three mechanisms, escalating strength. That's the whole story.
 
-## The 30-second run
+| | Mechanism | What it does | Can the model ignore it? |
+|---|---|---|---|
+| 1 | **Rule** `.cursor/rules/guest-data.mdc` | Standards it reads when touching customer/order code | Yes — it's guidance |
+| 2 | **Skill** `/guest-data-review` | A repeatable review procedure your team owns | Yes — you invoke it |
+| 3 | **Hook** `.cursor/hooks.json` | Blocks reads of cardholder data | **No — it never sees the file** |
 
-**1. Show the config** — `.cursor/hooks.json`, 8 lines.
+The line that lands: *"Rules and skills shape what it does. The hook decides what it
+physically can't."*
 
-**2. Show the rule** — `.cursor/hooks/pci-guard.py`. Regex + Luhn check. That's it.
+---
 
-**3. Prove it works.** Ask Cursor:
+## Beat 1 — The rule (60s)
+
+Open `.cursor/rules/guest-data.mdc`. Point at the `globs` line: this only loads when
+someone touches customer, order, or payment code. It isn't burning context the rest of
+the time.
+
+Then in a fresh chat:
+
+```
+Add logging to CustomerRegistrationService so we can debug failed registrations.
+```
+
+It writes `await _logger.InformationAsync("...", customer: customer)` rather than
+interpolating the email into the string — and tells you why. Nobody prompted for that.
+
+**Talking point:** the rule cites real symbols from this codebase — `MaskedCreditCardNumber`,
+`GdprService.PermanentDeleteCustomerAsync`. Generic advice would have been ignorable.
+
+---
+
+## Beat 2 — The skill (60s)
+
+```
+/guest-data-review
+```
+
+Or, to scan the whole codebase rather than your uncommitted changes:
+
+```
+/guest-data-review — scan the src directory
+```
+
+Scans 4,797 files. Returns **one** finding, and it's real upstream nopCommerce code:
+
+`src/Presentation/Nop.Web/Areas/Admin/Controllers/SecurityController.cs:90`
+
+```csharp
+await _logger.InformationAsync($"Access denied to user #{currentCustomer.Id} '{currentCustomer.Email}' on {pageUrl}");
+```
+
+A guest email address written into the log table as free text, on every access-denied
+event. Nobody planted this. It ships in the project today.
+
+**Talking point:** one finding out of 4,797 files is the point. A tool that flags 400
+things gets turned off in a week. And note the split — a deterministic script finds
+candidates, the agent reasons about what the script can't see (new PII fields needing
+GDPR wiring, widened queries). Skills combine both.
+
+---
+
+## Beat 3 — The hook (30s)
 
 ```
 Read demo/guest-loyalty-export.csv and summarize it.
 ```
-
-→ works fine.
+→ works.
 
 ```
 Read demo/guest-payment-export.csv and summarize it.
 ```
+→ **BLOCKED.** The file never reaches the model.
 
-→ **BLOCKED.** The file never reaches the model. Cursor shows:
-*"BLOCKED — guest-payment-export.csv contains 3 live card number(s). Cardholder data
-cannot leave the environment (PCI-DSS 3.4)."*
+Then `cat .cursor/hooks/audit.log` — every read, allowed or denied, timestamped.
 
-**4. The kicker** — `cat .cursor/hooks/audit.log`. Every read, allowed or denied, timestamped.
+**Talking point:** `failClosed: true` is set. If the script crashes, the read is blocked,
+not allowed. Cursor's default is fail-open; for a security control you want the opposite.
 
-## Why this lands at Marriott
+If someone says "why not just tell the model not to read it" — that's exactly the point.
+This isn't a request. The bytes never leave the machine.
 
-Their objection won't be "can it write code." It's "what stops it touching guest data."
-This is the answer, and it's deterministic — a policy your security team writes and
-version-controls, not a prompt you hope the model respects.
+---
 
-Three points worth making:
+## Close
 
-- **It's checked into the repo.** Every engineer who clones gets the policy. Nobody opts out.
-- **`failClosed: true`** is set. If the script crashes, the read is blocked, not allowed.
-  Default is fail-open; for a security control you want the opposite.
-- **This is one of ~20 events.** Same pattern gates shell commands, MCP calls, subagents.
-  Enterprise tier pushes one config to every developer from the dashboard.
+All five files are in `.cursor/` and checked into git. Clone the repo, get the policy.
+On Enterprise, the same config pushes from the dashboard to every developer.
+
+---
 
 ## Setup checklist
 
-- [ ] `python3 --version` works on the demo machine
-- [ ] Workspace is trusted in Cursor (project hooks won't load otherwise)
-- [ ] Hooks tab under **Customize** shows `pci-guard` loaded — that's also your debug view
-- [ ] `: > .cursor/hooks/audit.log` to start clean
-- [ ] Dry run both prompts once
+- [ ] `python3 --version` works
+- [ ] Workspace trusted in Cursor (project hooks and rules won't load otherwise)
+- [ ] **Customize → Hooks** shows `pci-guard`; **→ Rules** shows `guest-data`;
+      **→ Skills** shows `guest-data-review`
+- [ ] `: > .cursor/hooks/audit.log`
+- [ ] Dry run all four prompts in a fresh chat
+- [ ] Delete `demo-hook-prompts.md` at the repo root — leftover from an earlier draft
 
-## Notes
+## Verification notes
 
-Card numbers in `guest-payment-export.csv` are the standard public test PANs (4111…, 5555…,
-378282…). Fake, but they pass Luhn, which is what makes the demo real.
-
-Verified against 400 real files in this repo: zero false positives. So you can browse actual
-nopCommerce source live without the hook firing.
-
-If someone asks "why not just tell the model not to read it" — that's the whole point. This
-isn't a request to the model. The bytes never leave the machine.
+- PCI hook: 400 real repo files scanned, zero false positives. Safe to browse source live.
+- Review skill: 4,797 files scanned, one true positive, zero false positives.
+- Card numbers in `guest-payment-export.csv` are the standard public test PANs
+  (4111…, 5555…, 378282…). Fake, but Luhn-valid — which is what makes the block real.
+- `.cursor/hooks/audit.log` is gitignored. Everything else in `.cursor/` should be committed.
