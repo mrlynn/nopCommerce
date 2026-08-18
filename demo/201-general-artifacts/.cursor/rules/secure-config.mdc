@@ -1,0 +1,46 @@
+---
+description: Secrets and configuration handling for application and config code
+globs: src/**, app/**, lib/**, config/**, *.env*, **/*.config.*
+alwaysApply: false
+---
+
+# Secrets and configuration
+
+<!-- FACILITATOR: adjust the globs above to match your repo before the session. -->
+
+Treat these as hard requirements, not suggestions.
+
+## Never in client-side code
+
+Anything that ships to the browser is public. A key in a client bundle is a
+published key, whatever the variable is named.
+
+- Secrets belong in server-side environment variables, read at request time.
+- Only variables explicitly prefixed for client exposure may be referenced in
+  browser code. If you are unsure whether a value reaches the client, assume it does.
+- Never inline a token, key, or password as a literal. No exceptions for "temporary."
+
+## Never in logs or errors
+
+```js
+// wrong - the token lands in the log aggregator, and in whatever ships it onward
+console.error(`Auth failed for token ${token}`);
+
+// right
+console.error("Auth failed", { userId, reason: "invalid_token" });
+```
+
+The same applies to error messages returned to a caller. Log an identifier, never
+the credential itself.
+
+## Never committed
+
+`.env` files with real values do not belong in the repository. If a change adds one,
+stop and say so rather than committing it. Use a `.env.example` with placeholder
+values instead, and keep the real file in `.gitignore`.
+
+## When you find one
+
+If you encounter an existing hardcoded credential while working on something else,
+do not silently fix it and move on. Call it out explicitly in your summary — a leaked
+credential needs to be rotated, and rotation is a human decision.
